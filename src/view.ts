@@ -5,6 +5,7 @@ import {
 import { styles } from "./styles";
 
 const REPOSITORY = "https://github.com/oliynykmax/zagreb-cubing-series";
+const countryNames = new Intl.DisplayNames("en", { type: "region" });
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const stageDateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const snapshotFormat = new Intl.DateTimeFormat("en-GB", {
@@ -46,6 +47,13 @@ function scopedStages(series: SeriesSnapshot, scope: Scope): Stage[] {
 function person(name: string, wcaId: string | null): string {
   const label = escape(name);
   return wcaId ? `<a href="${WCA}/persons/${encodeURIComponent(wcaId)}">${label}</a>` : label;
+}
+
+function countryFlag(code?: string): string {
+  if (!code || code === "HR") return "";
+  const flag = String.fromCodePoint(...Array.from(code, letter => letter.charCodeAt(0) + 0x1f1a5));
+  const name = escape(countryNames.of(code) ?? code);
+  return `&nbsp;<span role="img" aria-label="${name}" title="${name}">${flag}</span>`;
 }
 
 function time(seconds: number, fraction = ""): string {
@@ -147,13 +155,21 @@ function eventGrid(stages: Stage[], scope: Scope): string {
 
 function pointsTable(stages: Stage[], scope: Scope, standings: Standings): string {
   if (!standings.length) return '<p class="empty">Standings will appear once WCA results are published.</p>';
+  const countries = new Map<string, string>();
+  for (const stage of stages) {
+    for (const round of stage.rounds) {
+      for (const row of round.results) {
+        if (row.wcaId) countries.set(row.wcaId, row.country);
+      }
+    }
+  }
   return `<div class="table-scroll" tabindex="0" role="region" aria-label="Standings">
     <table class="points-table">
       <thead><tr><th scope="col">Rank</th><th scope="col">Competitor</th><th scope="col">Total</th>${stages.map(stage =>
         `<th scope="col"><a href="${stagePath(stage)}">${stageLabel(stage, scope)}</a>${hasResults(stage) ? "" : "<small>Pending</small>"}</th>`
       ).join("")}</tr></thead>
       <tbody>${standings.map(row => `<tr>
-        <td>${row.rank}</td><th scope="row">${person(row.name, row.competitorId)}</th>
+        <td>${row.rank}</td><th scope="row">${person(row.name, row.competitorId)}${countryFlag(countries.get(row.competitorId))}</th>
         <td class="total">${row.total.toFixed(2)}</td>${row.stages.map(points =>
           `<td>${points === null ? '<span class="muted" aria-label="Pending">–</span>' : points.toFixed(2)}</td>`
         ).join("")}
@@ -194,7 +210,7 @@ function resultsTable(round: Round): string {
           ${headers.map(header => `<th scope="col">${header}</th>`).join("")}
         </tr></thead>
         <tbody>${results.map(row => `<tr>
-          <td>${row.rank}</td><th scope="row">${person(row.name, row.wcaId)}</th><td>${escape(row.country)}</td>
+          <td>${row.rank}</td><th scope="row">${person(row.name, row.wcaId)}</th><td>${escape(row.country)}${countryFlag(row.country)}</td>
           <td class="best">${resultMark(event, row.best)}</td>${showAverage ? `<td>${resultMark(event, row.average, true)}</td>` : ""}
           ${Array.from({ length: format.attempts }, (_, index) => `<td>${resultMark(event, row.attempts[index] ?? 0)}</td>`).join("")}
         </tr>`).join("")}</tbody>
