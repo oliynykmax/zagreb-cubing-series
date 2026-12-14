@@ -1,3 +1,4 @@
+import { FAVICON_PATH } from "./favicon";
 import {
   EVENT_ORDER, EVENTS, FORMATS, ROUND_NAMES, WCA, hasResults,
   type EventId, type Round, type Scope, type SeriesSnapshot, type Stage, type Standings,
@@ -89,6 +90,7 @@ export function page(title: string, content: string, series?: SeriesSnapshot, sc
   <meta name="description" content="Zagreb Cubing Series standings and official WCA competition results.">
   <meta name="theme-color" content="#131c2d">
   <title>${escape(title)} | Zagreb Cubing Series</title>
+  <link rel="icon" type="image/x-icon" href="${FAVICON_PATH}">
   <style>${styles}</style>
 </head>
 <body>

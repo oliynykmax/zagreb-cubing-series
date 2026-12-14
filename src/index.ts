@@ -1,3 +1,4 @@
+import { CUBE_FAVICON, FAVICON_PATH } from "./favicon";
 import { SERIES_KEY } from "./results";
 import { REFRESH_OBJECT_NAME, type SnapshotEnv } from "./refresh";
 import { about, overview, page, stageResults } from "./view";
@@ -10,19 +11,6 @@ type Env = SnapshotEnv & {
     get(id: unknown): { fetch(url: string): Promise<Response> };
   };
 };
-
-const CUBE_FAVICON = Uint8Array.from(atob(
-  "AAABAAIAEBAAAAEAIADUAAAAJgAAACAgAAABACAAaAEAAPoAAACJUE5HDQoaCgAAAA1JSERSAAAAEAAAABAIAw" +
-  "AAACgtD1MAAAAeUExURf///zs0RFtOXNMfMerl6c2Zo6IbL2AjNuN2ga1RYZB+GY0AAAABdFJOUwBA5thmAAAA" +
-  "ZElEQVQY032PUQ7AIAhDhy1F7n/h6ZiL+9iamMgLvMBxfMTsXTag2VaS7uRCJrhjPhWJWB0RFxDYpqNRBbxzfE" +
-  "Nk9wLEGA+5WCAJMJMS83Y4pnS0lKOmy/QsNh3cd40R+ztuywkoxAJL7K/+mgAAAABJRU5ErkJggolQTkcNChoK" +
-  "AAAADUlIRFIAAAAgAAAAIAgDAAAARKSKxgAAACdQTFRF////ICU3JSc4VSI01B4wcjtKXFpo3lZk7c/U9fL2n3" +
-  "eDy5SeqBIpuxyUHQAAAAF0Uk5TAEDm2GYAAADvSURBVDjLrZOLDsMgCEWnoILw/9870Fir7ZplGWn6kIPALb5e" +
-  "/7YQnt3RLDy5ATF9QsydC5qVfIe4m5ipFLtz3RFzJzHHAJjWRC03FqKeoj8hxrW4GyAcgH0k2lPABAAV9iJBFU" +
-  "4AItVzm5l0Byy6DqF8rwXI4oAtgksN2t5V8gSYxVMjaowW6lWaLAvA1h17c+AAVYc2wKobQO27TCB1AFkcEC/Q" +
-  "gXTqQjpgi6kVaIBsbZYO5NyBeqODTKDSqkPUFt1aGy0bMH/4EAdRchbVIdplng4dmuzhOnIDuLrH2GgD4GGuoV" +
-  "3h14PzxdH7xd59Kw07ozljaQAAAABJRU5ErkJggg==",
-), byte => byte.charCodeAt(0));
 
 const RESPONSE_HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
@@ -44,7 +32,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/$/, "");
     if (path === "/about") return html(about());
-    if (path === "/favicon.ico") {
+    if (path === "/favicon.ico" || path === FAVICON_PATH) {
       return new Response(request.method === "HEAD" ? null : CUBE_FAVICON, {
         headers: {
           "Content-Type": "image/x-icon",
