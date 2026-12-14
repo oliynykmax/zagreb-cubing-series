@@ -1,8 +1,10 @@
-import { fetchSeason, SEASON_KEY, type Season } from "./results";
+import { fetchSeries, SERIES_KEY, type SeriesSnapshot } from "./results";
+
+export const REFRESH_OBJECT_NAME = "season:2026";
 
 export type SnapshotEnv = {
   RESULTS: {
-    get(key: string, type: "json"): Promise<Season | null>;
+    get(key: string, type: "json"): Promise<SeriesSnapshot | null>;
     put(key: string, value: string): Promise<void>;
   };
 };
@@ -16,8 +18,8 @@ type AlarmState = {
 };
 
 export async function refreshSnapshot({ RESULTS }: SnapshotEnv) {
-  const season = await fetchSeason(await RESULTS.get(SEASON_KEY, "json"));
-  await RESULTS.put(SEASON_KEY, JSON.stringify(season));
+  const series = await fetchSeries(await RESULTS.get(SERIES_KEY, "json"));
+  await RESULTS.put(SERIES_KEY, JSON.stringify(series));
 }
 
 export class SeasonRefresh {

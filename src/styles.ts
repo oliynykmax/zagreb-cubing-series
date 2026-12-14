@@ -50,7 +50,7 @@ tbody tr:hover { background: var(--shade) }
 tbody tr:last-child > * { border-bottom: 0 }
 .table-scroll a { font-weight: 600 }
 th small { display: block; color: var(--muted); font-size: .73rem; font-weight: 550; margin-top: .08rem }
-.matrix { min-width: 440px; table-layout: fixed }
+.matrix { min-width: 440px }
 .matrix tr > :first-child { width: 36% }
 .matrix th:not(:first-child), .matrix td { text-align: center }
 .matrix .pending { color: var(--muted) }
@@ -59,6 +59,9 @@ th small { display: block; color: var(--muted); font-size: .73rem; font-weight: 
 .points-table tr > :first-child, .points-table tr > :nth-child(n+3),
 .results-table tr > :first-child, .results-table tr > :nth-child(n+3) { text-align: right }
 .points-table .total { font-weight: 700 }
+.year-filter { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .85rem; font-size: .88rem }
+.year-filter a { padding: .3rem .6rem; border: 1px solid var(--line); border-radius: .25rem }
+.year-filter [aria-current] { color: var(--ink); background: var(--shade); font-weight: 700; text-decoration: none }
 .formula { margin-bottom: 1rem }
 .formula summary { width: fit-content; color: var(--blue); cursor: pointer; font-size: .88rem }
 .formula p { max-width: 72ch; margin-top: .65rem; font-size: .88rem }
@@ -91,7 +94,7 @@ th small { display: block; color: var(--muted); font-size: .73rem; font-weight: 
   main { padding-block: 20px 44px }
   .section { margin-top: 31px }
   th, td { padding-inline: .65rem }
-  .matrix { min-width: 0; font-size: .77rem }
+  .matrix { font-size: .77rem }
   .matrix tr > :first-child { width: 35% }
   .matrix th, .matrix td { padding-inline: .35rem }
   .matrix thead th { font-size: .73rem }

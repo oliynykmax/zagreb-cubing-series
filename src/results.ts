@@ -1,14 +1,9 @@
-import { scoreSeason } from "../scoring";
+import { scoreSeason, type SeriesStage } from "../scoring";
 
-export const YEAR = 2026;
-export const SEASON_KEY = "season:2026";
+export const SERIES_KEY = "series:v2";
 export const WCA = "https://www.worldcubeassociation.org";
 
-export const STAGES = [
-  { slug: "i", label: "Stage I", id: "ZagrebCubingSeriesI2026", date: "2026-05-17" },
-  { slug: "ii", label: "Stage II", id: "ZagrebCubingSeriesII2026", date: "2026-06-06" },
-  { slug: "iii", label: "Stage III", id: "ZagrebCubingSeriesIII2026", date: "2026-12-13" },
-] as const;
+const CATALOG = `${WCA}/api/v0/competitions?q=Zagreb%20Cubing%20Series&per_page=100&page=1`;
 
 export const EVENTS = {
   "333": "3×3×3 Cube",
@@ -32,12 +27,13 @@ export const EVENTS = {
   "333ft": "3×3×3 With Feet",
   magic: "Magic",
   mmagic: "Master Magic",
+  fto: "Face-Turning Octahedron",
 } as const;
 
 export const EVENT_ORDER = [
   "333", "222", "444", "555", "666", "777", "333bf", "333fm", "333oh", "clock",
   "minx", "pyram", "skewb", "sq1", "444bf", "555bf", "333mbf", "333mbo", "333ft",
-  "magic", "mmagic",
+  "magic", "mmagic", "fto",
 ] as const satisfies readonly (keyof typeof EVENTS)[];
 
 export const ROUND_NAMES = {
@@ -64,7 +60,7 @@ export const FORMATS = {
 };
 
 export type EventId = keyof typeof EVENTS;
-export type StageConfig = (typeof STAGES)[number];
+type StageConfig = { id: string; slug: string; label: string; year: number; date: string };
 
 type Result = {
   id: number;
@@ -90,11 +86,13 @@ export type Stage = StageConfig & {
   rounds: Round[];
 };
 
-export type Season = {
-  year: typeof YEAR;
+export type Standings = ReturnType<typeof scoreSeason>;
+export type Scope = "all" | number;
+
+export type SeriesSnapshot = {
   fetchedAt: string;
   stages: Stage[];
-  standings: ReturnType<typeof scoreSeason>;
+  standingsByYear: { all: Standings; [year: number]: Standings | undefined };
 };
 
 export function hasResults(stage: Stage): boolean {
@@ -148,27 +146,69 @@ function readRounds(value: unknown): Round[] {
   });
 }
 
-export async function fetchSeason(previous?: Season | null): Promise<Season> {
-  const rounds = await Promise.all(STAGES.map(async stage => {
-    try {
-      const response = await fetch(`${WCA}/api/v1/competitions/${stage.id}/results`, {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!response.ok) throw new Error(`WCA returned HTTP ${response.status}`);
-      return readRounds(await response.json());
-    } catch (error) {
-      throw new Error(`Could not refresh ${stage.id}`, { cause: error });
-    }
-  }));
+function stageId(id: string) {
+  const match = /^ZagrebCubingSeries([IVXLCDM]+)(\d{4})$/.exec(id);
+  if (!match) return null;
+  const [, roman, year] = match;
+  return { id, slug: roman.toLowerCase(), label: `Stage ${roman}`, year: Number(year) };
+}
 
-  const fetchedAt = new Date().toISOString();
-  const stages = STAGES.map((config, index) => {
-    const stage = { ...config, fetchedAt, rounds: rounds[index] };
-    const priorStage = previous?.stages.find(prior => prior.id === config.id);
-    return !hasResults(stage) && priorStage && hasResults(priorStage) ? priorStage : stage;
+async function fetchWca(url: string): Promise<Response> {
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(15_000),
   });
-  const standings = scoreSeason(stages.map(stage => ({
+  if (!response.ok) throw new Error(`WCA returned HTTP ${response.status}`);
+  return response;
+}
+
+function nextCatalogPage(response: Response, url: string): string | undefined {
+  const links = response.headers.get("Link") ?? "";
+  for (const [, href, parameters] of links.matchAll(/<([^>]+)>([^<]*)/g)) {
+    const relation = /;\s*rel\s*=\s*(?:"([^"]+)"|([^;,\s]+))/i.exec(parameters);
+    if (!relation || !(relation[1] ?? relation[2]).split(/\s+/).includes("next")) continue;
+    const next = new URL(href, url);
+    if (next.origin !== WCA || next.pathname !== "/api/v0/competitions") {
+      throw new Error("Invalid WCA competition pagination URL");
+    }
+    return next.href;
+  }
+}
+
+async function fetchCatalog() {
+  const active = new Map<string, StageConfig>();
+  const cancelled = new Set<string>();
+  const visited = new Set<string>();
+  for (let url: string | undefined = CATALOG; url; ) {
+    if (visited.has(url)) throw new Error("Repeated WCA competition page");
+    visited.add(url);
+    const response = await fetchWca(url);
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows)) throw new Error("WCA competition catalog must be an array");
+    for (const row of rows) {
+      if (!record(row) || typeof row.id !== "string") throw new Error("Invalid WCA competition");
+      const stage = stageId(row.id);
+      if (!stage) continue;
+      if (row.cancelled_at != null || row.cancelled === true) {
+        cancelled.add(stage.id);
+        active.delete(stage.id);
+        continue;
+      }
+      if (cancelled.has(stage.id)) continue;
+      const date = row.start_date;
+      if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
+        throw new Error(`Invalid WCA start date for ${stage.id}`);
+      }
+      active.set(stage.id, { ...stage, date });
+    }
+    url = nextCatalogPage(response, url);
+  }
+  return { active, cancelled };
+}
+
+function scoringStage(stage: Stage): SeriesStage {
+  return {
     id: stage.id,
     rounds: stage.rounds.map(round => ({
       eventId: round.event,
@@ -180,6 +220,41 @@ export async function fetchSeason(previous?: Season | null): Promise<Season> {
         average: result.average,
       }] : []),
     })),
-  })));
-  return { year: YEAR, fetchedAt, stages, standings };
+  };
+}
+
+export async function fetchSeries(previous?: { stages: Omit<Stage, "year">[] } | null): Promise<SeriesSnapshot> {
+  const { active, cancelled } = await fetchCatalog();
+  const roundsByStage = await Promise.all([...active.values()].map(async config => {
+    try {
+      const response = await fetchWca(`${WCA}/api/v1/competitions/${config.id}/results`);
+      return { ...config, rounds: readRounds(await response.json()) };
+    } catch (error) {
+      throw new Error(`Could not refresh ${config.id}`, { cause: error });
+    }
+  }));
+  const fetchedAt = new Date().toISOString();
+  const byId = new Map(roundsByStage.map(stage => [stage.id, { ...stage, fetchedAt }]));
+  for (const prior of previous?.stages ?? []) {
+    const id = stageId(prior.id);
+    if (!id || cancelled.has(id.id)) continue;
+    const current = byId.get(id.id);
+    const priorStage = { ...prior, ...id };
+    if (hasResults(priorStage) && (!current || !hasResults(current))) {
+      byId.set(id.id, { ...priorStage, date: current?.date ?? prior.date });
+    }
+  }
+  const stages = [...byId.values()].sort((a, b) =>
+    a.year - b.year || a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const byYear = new Map<number, SeriesStage[]>();
+  const scoringStages = stages.map(stage => {
+    const input = scoringStage(stage);
+    const year = byYear.get(stage.year) ?? [];
+    year.push(input);
+    byYear.set(stage.year, year);
+    return input;
+  });
+  const standingsByYear: SeriesSnapshot["standingsByYear"] = { all: scoreSeason(scoringStages) };
+  for (const [year, entries] of byYear) standingsByYear[year] = scoreSeason(entries);
+  return { fetchedAt, stages, standingsByYear };
 }

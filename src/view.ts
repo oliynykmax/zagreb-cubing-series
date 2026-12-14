@@ -1,11 +1,12 @@
 import {
-  EVENT_ORDER, EVENTS, FORMATS, ROUND_NAMES, WCA, YEAR, hasResults,
-  type EventId, type Round, type Season, type Stage,
+  EVENT_ORDER, EVENTS, FORMATS, ROUND_NAMES, WCA, hasResults,
+  type EventId, type Round, type Scope, type SeriesSnapshot, type Stage, type Standings,
 } from "./results";
 import { styles } from "./styles";
 
 const REPOSITORY = "https://github.com/oliynykmax/zagreb-cubing-series";
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const stageDateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const snapshotFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "UTC",
 });
@@ -23,7 +24,23 @@ function escape(value: string): string {
 }
 
 function stagePath(stage: Stage, event?: EventId): string {
-  return `/stages/${stage.slug}${event ? `/${event}` : ""}`;
+  return `/stages/${yearLabel(stage.year)}/${stage.slug}${event ? `/${event}` : ""}`;
+}
+
+function yearLabel(year: number): string {
+  return String(year).padStart(4, "0");
+}
+
+function standingsPath(scope: Scope): string {
+  return scope === "all" ? "/" : `/?year=${yearLabel(scope)}`;
+}
+
+function stageLabel(stage: Stage, scope: Scope = "all"): string {
+  return scope === "all" ? `${stage.label} ${yearLabel(stage.year)}` : stage.label;
+}
+
+function scopedStages(series: SeriesSnapshot, scope: Scope): Stage[] {
+  return scope === "all" ? series.stages : series.stages.filter(stage => stage.year === scope);
 }
 
 function person(name: string, wcaId: string | null): string {
@@ -55,13 +72,13 @@ function resultMark(event: EventId, mark: number, isAverage = false): string {
   return time(Math.floor(mark / 100), `.${String(mark % 100).padStart(2, "0")}`);
 }
 
-export function page(title: string, content: string, season?: Season, currentStage?: Stage): string {
+export function page(title: string, content: string, series?: SeriesSnapshot, scope: Scope = "all", currentStage?: Stage): string {
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Zagreb Cubing Series ${YEAR} season standings and official WCA competition results.">
+  <meta name="description" content="Zagreb Cubing Series standings and official WCA competition results.">
   <meta name="theme-color" content="#131c2d">
   <title>${escape(title)} | Zagreb Cubing Series</title>
   <style>${styles}</style>
@@ -71,10 +88,10 @@ export function page(title: string, content: string, season?: Season, currentSta
   <header class="site-header">
     <div class="wrap header-inner">
       <span class="brand">Zagreb Cubing Series</span>
-      ${season ? `<nav aria-label="Season">
-        <a href="/"${currentStage ? "" : ' aria-current="page"'}>Standings</a>
-        ${season.stages.map(stage =>
-          `<a href="${stagePath(stage)}"${currentStage?.id === stage.id ? ' aria-current="page"' : ""}>${stage.label}</a>`
+      ${series ? `<nav aria-label="Series">
+        <a href="${standingsPath(scope)}"${currentStage ? "" : ' aria-current="page"'}>Standings</a>
+        ${scopedStages(series, scope).map(stage =>
+          `<a href="${stagePath(stage)}"${currentStage?.id === stage.id ? ' aria-current="page"' : ""}>${stageLabel(stage, scope)}</a>`
         ).join("")}
       </nav>` : ""}
     </div>
@@ -82,7 +99,7 @@ export function page(title: string, content: string, season?: Season, currentSta
   <main class="wrap" id="content">${content}</main>
   <footer class="wrap site-footer">
     <div><a href="${WCA}">World Cube Association</a><a href="${REPOSITORY}">GitHub source</a></div>
-    ${season ? `<span>WCA data checked <time datetime="${escape(season.fetchedAt)}">${escape(snapshotFormat.format(new Date(season.fetchedAt)))} UTC</time></span>` : ""}
+    ${series ? `<span>WCA data checked <time datetime="${escape(series.fetchedAt)}">${escape(snapshotFormat.format(new Date(series.fetchedAt)))} UTC</time></span>` : ""}
   </footer>
 </body>
 </html>`;
@@ -93,35 +110,35 @@ function disciplines(stages: Stage[]): EventId[] {
   return EVENT_ORDER.filter(event => events.has(event));
 }
 
-function eventGrid(season: Season): string {
-  const events = disciplines(season.stages);
+function eventGrid(stages: Stage[], scope: Scope): string {
+  const events = disciplines(stages);
   if (!events.length) return '<p class="empty">The WCA has yet to publish the event schedule.</p>';
 
   return `<div class="table-scroll" tabindex="0" role="region" aria-label="Events by stage">
     <table class="matrix">
-      <thead><tr><th scope="col">Discipline</th>${season.stages.map(stage =>
-        `<th scope="col"><a href="${stagePath(stage)}">${stage.label}</a><small>${dateFormat.format(new Date(stage.date))}</small></th>`
+      <thead><tr><th scope="col">Discipline</th>${stages.map(stage =>
+        `<th scope="col"><a href="${stagePath(stage)}">${stageLabel(stage, scope)}</a><small>${dateFormat.format(new Date(stage.date))}</small></th>`
       ).join("")}</tr></thead>
-      <tbody>${events.map(event => `<tr><th scope="row">${EVENTS[event]}</th>${season.stages.map(stage => {
+      <tbody>${events.map(event => `<tr><th scope="row">${EVENTS[event]}</th>${stages.map(stage => {
         const rounds = stage.rounds.filter(round => round.event === event);
         if (!rounds.length) return '<td><span class="muted" aria-label="Not scheduled">–</span></td>';
         const published = rounds.some(round => round.results.length);
         const status = published ? `${rounds.length} ${rounds.length === 1 ? "round" : "rounds"}` : "Pending";
         return `<td><a${published ? "" : ' class="pending"'} href="${stagePath(stage, event)}"
-          aria-label="${EVENTS[event]}, ${stage.label}, ${status}">${status}</a></td>`;
+          aria-label="${EVENTS[event]}, ${stageLabel(stage)}, ${status}">${status}</a></td>`;
       }).join("")}</tr>`).join("")}</tbody>
     </table>
   </div>`;
 }
 
-function pointsTable(season: Season): string {
-  if (!season.standings.length) return '<p class="empty">Standings will appear once WCA results are published.</p>';
-  return `<div class="table-scroll" tabindex="0" role="region" aria-label="Season standings">
+function pointsTable(stages: Stage[], scope: Scope, standings: Standings): string {
+  if (!standings.length) return '<p class="empty">Standings will appear once WCA results are published.</p>';
+  return `<div class="table-scroll" tabindex="0" role="region" aria-label="Standings">
     <table class="points-table">
-      <thead><tr><th scope="col">Rank</th><th scope="col">Competitor</th><th scope="col">Total</th>${season.stages.map(stage =>
-        `<th scope="col"><a href="${stagePath(stage)}">${stage.label}</a>${hasResults(stage) ? "" : "<small>Pending</small>"}</th>`
+      <thead><tr><th scope="col">Rank</th><th scope="col">Competitor</th><th scope="col">Total</th>${stages.map(stage =>
+        `<th scope="col"><a href="${stagePath(stage)}">${stageLabel(stage, scope)}</a>${hasResults(stage) ? "" : "<small>Pending</small>"}</th>`
       ).join("")}</tr></thead>
-      <tbody>${season.standings.map(row => `<tr>
+      <tbody>${standings.map(row => `<tr>
         <td>${row.rank}</td><th scope="row">${person(row.name, row.competitorId)}</th>
         <td class="total">${row.total.toFixed(2)}</td>${row.stages.map(points =>
           `<td>${points === null ? '<span class="muted" aria-label="Pending">–</span>' : points.toFixed(2)}</td>`
@@ -131,23 +148,29 @@ function pointsTable(season: Season): string {
   </div>`;
 }
 
-export function overview(season: Season): string {
-  return page(`${season.year} standings`, `<section aria-labelledby="standings">
-    <h1 id="standings">${season.year} standings</h1>
+export function overview(series: SeriesSnapshot, scope: Scope, standings: Standings): string {
+  const stages = scopedStages(series, scope);
+  const scopes: Scope[] = ["all", ...new Set(series.stages.map(stage => stage.year))];
+  const title = scope === "all" ? "All-time standings" : `${yearLabel(scope)} standings`;
+  return page(title, `<section aria-labelledby="standings">
+    <h1 id="standings">${title}</h1>
+    <nav class="year-filter" aria-label="Standings by year">${scopes.map(option =>
+      `<a href="${standingsPath(option)}"${option === scope ? ' aria-current="page"' : ""}>${option === "all" ? "All time" : yearLabel(option)}</a>`
+    ).join("")}</nav>
     <details class="formula">
       <summary>How scoring works</summary>
       <p>For each event, your score is 100 × the stage's best mark ÷ your best mark across its rounds.
         We use the average in events with average or mean rounds, and the single in best-of events.
-        For Multi-Blind, we divide your WCA points (solved minus missed) by the best WCA points and multiply by 100. Time does not break season ties.</p>
+        For Multi-Blind, we divide your WCA points (solved minus missed) by the best WCA points and multiply by 100. Time does not break standings ties.</p>
       <p>A missed event, DNF or DNS earns zero. Events with a valid benchmark count equally toward the stage.
         The total averages the scored stages, out of 100. Competitors with the same total at two decimal places share the rank.</p>
     </details>
-    ${pointsTable(season)}
+    ${pointsTable(stages, scope, standings)}
   </section>
   <section class="section" aria-labelledby="events">
     <h2 id="events">Official results</h2>
-    ${eventGrid(season)}
-  </section>`, season);
+    ${eventGrid(stages, scope)}
+  </section>`, series, scope);
 }
 
 function resultsTable(round: Round): string {
@@ -174,15 +197,16 @@ function resultsTable(round: Round): string {
   </section>`;
 }
 
-export function stageResults(season: Season, stage: Stage, requestedEvent?: string): string | null {
+export function stageResults(series: SeriesSnapshot, stage: Stage, requestedEvent?: string): string | null {
   const events = disciplines([stage]);
   const event = requestedEvent ? events.find(event => event === requestedEvent) : events[0];
   if (requestedEvent && !event) return null;
   const rounds = stage.rounds.filter(round => round.event === event);
 
-  return page(event ? `${stage.label} · ${EVENTS[event]}` : stage.label, `<section>
-    <h1>${stage.label}</h1>
-    <div class="stage-meta"><time datetime="${stage.date}">${dateFormat.format(new Date(stage.date))} ${season.year}</time>
+  const label = stageLabel(stage);
+  return page(event ? `${label} · ${EVENTS[event]}` : label, `<section>
+    <h1>${label}</h1>
+    <div class="stage-meta"><time datetime="${stage.date}">${stageDateFormat.format(new Date(stage.date))}</time>
       <a href="${WCA}/competitions/${stage.id}/results/all">WCA competition results</a></div>
     ${hasResults(stage) ? "" : '<p class="empty">WCA results are pending.</p>'}
   </section>
@@ -193,5 +217,5 @@ export function stageResults(season: Season, stage: Stage, requestedEvent?: stri
       <div class="section-heading"><h2 id="discipline">${EVENTS[event]}</h2>${event === "333mbf" || event === "333mbo" ?
         "<p>Results show cubes solved / attempted and elapsed time.</p>" : ""}</div>
       ${rounds.map(resultsTable).join("")}
-    </section>` : '<p class="empty">The WCA has yet to publish rounds for this stage.</p>'}`, season, stage);
+    </section>` : '<p class="empty">The WCA has yet to publish rounds for this stage.</p>'}`, series, stage.year, stage);
 }

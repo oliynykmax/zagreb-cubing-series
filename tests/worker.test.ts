@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import worker from "../src/index";
-import { SEASON_KEY, STAGES, type Season } from "../src/results";
+import { fetchSeries, type SeriesSnapshot } from "../src/results";
 import { refreshSnapshot, SeasonRefresh } from "../src/refresh";
 
 const originalFetch = globalThis.fetch;
@@ -39,9 +39,16 @@ const fmc = {
   format_id: "m",
   results: [{ ...result, best: 25, average: 2667, attempts: [25, 27, 28, 0, 0] }],
 };
+const fto = { ...round, event_id: "fto", wcif_id: "fto-r1", results: [] };
+const stages = [
+  { id: "ZagrebCubingSeriesI2026", start_date: "2026-05-17" },
+  { id: "ZagrebCubingSeriesII2026", start_date: "2026-06-06" },
+  { id: "ZagrebCubingSeriesIII2026", start_date: "2026-12-13" },
+  { id: "ZagrebCubingSeriesI2027", start_date: "2027-01-06" },
+];
 
 function memoryKv() {
-  let snapshot: Season | null = null;
+  let snapshot: SeriesSnapshot | null = null;
   let writes = 0;
   return {
     REFRESH: {
@@ -50,11 +57,11 @@ function memoryKv() {
     },
     RESULTS: {
       async get(key: string, type: "json") {
-        expect([key, type]).toEqual([SEASON_KEY, "json"]);
+        expect([key, type]).toEqual(["series:v2", "json"]);
         return snapshot;
       },
       async put(key: string, value: string) {
-        expect(key).toBe(SEASON_KEY);
+        expect(key).toBe("series:v2");
         snapshot = JSON.parse(value);
         writes++;
       },
@@ -64,14 +71,23 @@ function memoryKv() {
   };
 }
 
-function mockWca(stages: unknown[]) {
+function mockWca(results: unknown[], catalog: (unknown[] | Response)[] = [stages]) {
   const calls: string[] = [];
   globalThis.fetch = (async (input: string) => {
-    const path = new URL(input).pathname;
-    const index = STAGES.findIndex(stage => path === `/api/v1/competitions/${stage.id}/results`);
+    const url = new URL(input);
+    expect(url.origin).toBe("https://www.worldcubeassociation.org");
+    if (url.pathname === "/api/v0/competitions") {
+      expect(url.searchParams.get("q")).toBe("Zagreb Cubing Series");
+      expect(url.searchParams.get("per_page")).toBe("100");
+      const page = Number(url.searchParams.get("page"));
+      calls.push(`catalog page ${page}`);
+      const entries = catalog[page - 1];
+      return entries instanceof Response ? entries : Response.json(entries);
+    }
+    const index = stages.findIndex(stage => url.pathname === `/api/v1/competitions/${stage.id}/results`);
     expect(index).toBeGreaterThanOrEqual(0);
-    calls.push(STAGES[index].id);
-    const stage = stages[index];
+    calls.push(stages[index].id);
+    const stage = results[index];
     return stage instanceof Response ? stage : Response.json(stage);
   }) as typeof fetch;
   return calls;
@@ -79,61 +95,139 @@ function mockWca(stages: unknown[]) {
 
 const request = (path: string) => new Request(`https://zagreb.oliinyk.dev${path}`);
 
-test("refreshes all stages and renders official results and season points using only KV", async () => {
+test("discovers paginated stages and serves scoped pages and bookmarked results using only KV", async () => {
   const env = memoryKv();
-  const calls = mockWca([[round, mbld, fmc], [round], [{ ...round, results: [] }]]);
+  const firstPage = Response.json([
+    stages[3],
+    { ...stages[3], id: "ZagrebCubingSeriesI2027SideEvent" },
+    { ...stages[3], id: "ZagrebCubingSeriesII2027", cancelled_at: "2026-12-10T09:00:00Z" },
+  ], {
+    headers: {
+      Link: '<?q=Zagreb%20Cubing%20Series&per_page=100&page=2>; rel="next", <?page=3>; rel="last"',
+    },
+  });
+  const calls = mockWca([[round, mbld, fmc], [round], [{ ...round, results: [] }], [fto]], [
+    firstPage, [stages[2], stages[1], stages[0], stages[0]],
+  ]);
   await refreshSnapshot(env);
-  expect(calls).toEqual(STAGES.map(stage => stage.id));
+  expect(calls.slice(0, 2)).toEqual(["catalog page 1", "catalog page 2"]);
+  expect(calls.slice(2).sort()).toEqual(stages.map(stage => stage.id).sort());
   expect(env.writes()).toBe(1);
 
   const home = await worker.fetch(request("/"), env);
   const overview = await home.text();
   expect(home.status).toBe(200);
-  expect(overview).toContain("Season standings");
+  expect(overview).toContain("All-time standings");
   expect(overview).toContain("100.00");
-  expect(overview).toContain('href="/stages/iii/555"');
+  expect(overview).toContain('href="/stages/2026/iii/555"');
+  expect(overview).toContain('href="/stages/2026/i">Stage I 2026');
+  expect(overview).toContain('href="/stages/2027/i">Stage I 2027');
   expect(overview).toContain("Srećko &lt;script&gt;&amp;&lt;/script&gt;");
   expect(overview).not.toContain("<script>");
 
-  const cube = await (await worker.fetch(request("/stages/i/555"), env)).text();
+  const for2026 = await (await worker.fetch(request("/?year=2026"), env)).text();
+  expect(for2026).toContain("2026 standings");
+  expect(for2026).toContain('href="/?year=2026" aria-current="page"');
+  expect(for2026).toContain("100.00");
+  expect(for2026).not.toContain("/stages/2027");
+
+  const for2027 = await (await worker.fetch(request("/?year=2027"), env)).text();
+  expect(for2027).toContain("2027 standings");
+  expect(for2027).toContain("Standings will appear once WCA results are published.");
+  expect(for2027).toContain('href="/stages/2027/i/fto"');
+  expect(for2027).not.toContain("/stages/2026");
+  expect((await worker.fetch(request("/?year=2028"), env)).status).toBe(404);
+  expect((await worker.fetch(request("/?year=2026&year=2027"), env)).status).toBe(404);
+  expect((await worker.fetch(request("/?year=other"), env)).status).toBe(404);
+
+  const cube = await (await worker.fetch(request("/stages/2026/i/555"), env)).text();
+  expect(await (await worker.fetch(request("/stages/i/555"), env)).text()).toBe(cube);
+  expect(await (await worker.fetch(request("/stages/i"), env)).text()).toBe(cube);
   expect(cube).toContain("1:01.02");
   expect(cube).toContain("DNF");
   expect(cube).toContain("DNS");
   expect(cube).toContain("/persons/2021SREC01");
 
-  const fewest = await (await worker.fetch(request("/stages/i/333fm"), env)).text();
+  const fewest = await (await worker.fetch(request("/stages/2026/i/333fm"), env)).text();
   expect(fewest).toContain("Best (moves)");
   expect(fewest).toContain("26.67");
 
-  const blind = await (await worker.fetch(request("/stages/i/333mbf"), env)).text();
+  const blind = await (await worker.fetch(request("/stages/2026/i/333mbf"), env)).text();
   expect(blind).toContain("48/55 · 59:06");
   expect(blind).not.toContain('<th scope="col">Average</th>');
 
-  const pending = await (await worker.fetch(request("/stages/iii/555"), env)).text();
+  const pending = await (await worker.fetch(request("/stages/2027/i"), env)).text();
+  expect(pending).toBe(await (await worker.fetch(request("/stages/2027/i/fto"), env)).text());
+  expect(pending).toContain("Stage I 2027");
+  expect(pending).toContain('<time datetime="2027-01-06">6 Jan 2027</time>');
+  expect(pending).toContain("Face-Turning Octahedron");
+  expect(pending).toContain("Average of 5");
   expect(pending).toContain("The WCA has yet to publish results for this round.");
-  expect((await worker.fetch(request("/stages/iii/333mbf"), env)).status).toBe(404);
-  expect(calls).toHaveLength(3);
+  expect((await worker.fetch(request("/stages/2026/iii/333mbf"), env)).status).toBe(404);
+  expect((await worker.fetch(request("/stages/2027/ii"), env)).status).toBe(404);
+  expect(calls).toHaveLength(6);
+});
+
+test("all-time standings give each published stage equal weight and year standings use that year's stages", async () => {
+  const valid = { ...round, results: [{ ...result, average: 6000 }] };
+  const crossYear = { ...round, results: [
+    { ...result, average: 6000, pos: 2 },
+    { ...result, id: 2, wca_id: "2026FAST01", name: "Fast Cuber", average: 3000 },
+  ] };
+  mockWca([[valid], [valid], [{ ...round, results: [] }], [crossYear]]);
+  const { standingsByYear } = await fetchSeries();
+  expect(standingsByYear.all.map(({ total, stages }) => ({ total, stages }))).toEqual([
+    { total: 83.33, stages: [100, 100, null, 50] },
+    { total: 33.33, stages: [0, 0, null, 100] },
+  ]);
+  expect(standingsByYear[2026]?.map(row => row.total)).toEqual([100]);
+  expect(standingsByYear[2027]?.map(row => row.total)).toEqual([100, 50]);
 });
 
 test("retains published rows on empty refresh and avoids writing on upstream failure", async () => {
   const env = memoryKv();
-  mockWca([[round], [round], [{ ...round, results: [] }]]);
+  mockWca([[round], [round], [{ ...round, results: [] }], [fto]]);
   await refreshSnapshot(env);
   const original = env.snapshot();
 
   const revised = { ...round, results: [{ ...result, best: 6030 }] };
-  mockWca([[], [revised], [{ ...round, results: [] }]]);
+  mockWca([[], [revised], [{ ...round, results: [] }], [fto]]);
   await refreshSnapshot(env);
   const refreshed = env.snapshot();
   expect(refreshed?.stages[0]).toEqual(original?.stages[0]);
   expect(refreshed?.stages[1].rounds[0].results[0].best).toBe(6030);
 
-  mockWca([[revised], [{ ...round, results: [{ ...result, best: "bad" }] }], []]);
+  mockWca([[revised], [{ ...round, results: [{ ...result, best: "bad" }] }], [], [fto]]);
   await expect(refreshSnapshot(env)).rejects.toThrow("ZagrebCubingSeriesII2026");
-  mockWca([[revised], new Response(null, { status: 503 }), []]);
+  mockWca([[revised], new Response(null, { status: 503 }), [], [fto]]);
   await expect(refreshSnapshot(env)).rejects.toThrow("ZagrebCubingSeriesII2026");
+  mockWca([], [new Response(null, { status: 503 })]);
+  await expect(refreshSnapshot(env)).rejects.toThrow("HTTP 503");
   expect(env.writes()).toBe(2);
   expect(env.snapshot()).toBe(refreshed);
+});
+
+test("recovers published stages missing from discovery and normalizes stages from the old snapshot", async () => {
+  const valid = { ...round, results: [{ ...result, average: 6000 }] };
+  mockWca([[valid], [valid], [], [fto]]);
+  const first = await fetchSeries();
+  const legacy = { stages: first.stages.filter(stage => stage.year === 2026).map(({ year, ...stage }) => stage) };
+
+  mockWca([[], [], [], [fto]], [[stages[3]]]);
+  const incomplete = await fetchSeries(legacy);
+  expect(incomplete.stages.map(stage => [stage.id, stage.year])).toEqual([
+    [stages[0].id, 2026], [stages[1].id, 2026], [stages[3].id, 2027],
+  ]);
+  expect(incomplete.standingsByYear[2026]?.[0].total).toBe(100);
+
+  mockWca([], [[]]);
+  const empty = await fetchSeries(incomplete);
+  expect(empty.stages).toEqual(first.stages.slice(0, 2));
+  expect(empty.standingsByYear.all[0].total).toBe(100);
+
+  mockWca([], [[{ ...stages[0], cancelled_at: "2026-12-10T09:00:00Z" }]]);
+  const cancelled = await fetchSeries(empty);
+  expect(cancelled.stages.map(stage => stage.id)).toEqual([stages[1].id]);
 });
 
 test("starts one alarm and schedules the following refresh at minute 15", async () => {
@@ -147,12 +241,24 @@ test("starts one alarm and schedules the following refresh at minute 15", async 
     blockConcurrencyWhile: async (callback) => callback(),
   }, env);
 
-  const first = await (await refresh.fetch()).json();
+  const first = await (await worker.fetch(request("/status"), {
+    ...env,
+    REFRESH: {
+      idFromName(name) {
+        expect(name).toBe("season:2026");
+        return "existing refresh object";
+      },
+      get(id) {
+        expect(id).toBe("existing refresh object");
+        return refresh;
+      },
+    },
+  })).json();
   expect(new Date(first.nextRefreshAt).getTime()).toBeGreaterThan(Date.now());
   expect(await (await refresh.fetch()).json()).toEqual(first);
   expect(env.writes()).toBe(0);
 
-  mockWca([[round], [round], []]);
+  mockWca([[round], [round], [], [fto]]);
   await refresh.alarm();
   expect(new Date(timestamp!).getUTCMinutes()).toBe(15);
   expect(env.writes()).toBe(1);
