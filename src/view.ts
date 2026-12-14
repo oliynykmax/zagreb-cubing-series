@@ -1,3 +1,4 @@
+import { rankStandings } from "../scoring";
 import { FAVICON_PATH } from "./favicon";
 import {
   EVENT_ORDER, EVENTS, FORMATS, ROUND_NAMES, WCA, hasResults,
@@ -171,7 +172,9 @@ function pointsTable(stages: Stage[], { scope, country }: StandingsSelection, st
       }
     }
   }
-  const visibleRows = country ? standings.filter(row => countries.get(row.competitorId) === country) : standings;
+  const visibleRows = country
+    ? rankStandings(standings.filter(row => countries.get(row.competitorId) === country))
+    : standings;
   if (!visibleRows.length) return '<p class="empty">No Croatian competitors in these standings.</p>';
   return `<div class="table-scroll" tabindex="0" role="region" aria-label="Standings">
     <table class="points-table">

@@ -80,9 +80,13 @@ export function scoreSeason(stages: SeriesStage[]) {
   });
 
   rows.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name) || a.competitorId.localeCompare(b.competitorId));
+  return rankStandings(rows);
+}
+
+export function rankStandings<Row extends { total: number }>(rows: readonly Row[]) {
   let rank = 0;
   return rows.map((row, index) => {
     if (index === 0 || row.total !== rows[index - 1].total) rank = index + 1;
-    return { rank, ...row };
+    return { ...row, rank };
   });
 }

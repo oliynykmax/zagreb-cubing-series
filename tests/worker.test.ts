@@ -170,7 +170,7 @@ test("discovers paginated stages and serves scoped pages and bookmarked results 
   expect(calls).toHaveLength(6);
 });
 
-test("Croatian only filters standings without changing ranks, scores, or official results", async () => {
+test("Croatian only reranks standings without changing scores or official results", async () => {
   const env = memoryKv();
   const croatianLeader = { ...result, name: "Croatian Leader", average: 3000 };
   const visitor = {
@@ -179,8 +179,11 @@ test("Croatian only filters standings without changing ranks, scores, or officia
   const croatianThird = {
     ...result, id: 3, wca_id: "2026THIR01", pos: 3, name: "Croatian Third", average: 6000,
   };
+  const croatianTied = {
+    ...result, id: 4, wca_id: "2026TIED01", pos: 3, name: "Croatian Tied", average: 6000,
+  };
   mockWca([
-    [{ ...round, results: [croatianLeader, visitor, croatianThird] }],
+    [{ ...round, results: [croatianLeader, visitor, croatianThird, croatianTied] }],
     [],
     [],
     [{ ...round, results: [{ ...visitor, pos: 1 }] }],
@@ -188,6 +191,7 @@ test("Croatian only filters standings without changing ranks, scores, or officia
   await refreshSnapshot(env);
 
   const byYear = await (await worker.fetch(request("/?year=2026"), env)).text();
+  expect(byYear).toContain('<td>3</td><th scope="row"><a href="https://www.worldcubeassociation.org/persons/2026THIR01">Croatian Third</a></th>');
   expect(byYear).toContain("Visiting Cuber");
   expect(byYear).toContain('<input type="hidden" name="year" value="2026">');
   expect(byYear).toContain('aria-label="Croatian only"');
@@ -197,9 +201,10 @@ test("Croatian only filters standings without changing ranks, scores, or officia
   expect(filtered).toContain("Croatian Leader");
   expect(filtered).not.toContain("Visiting Cuber");
   expect(filtered.replace(/\s+/g, " ")).toContain(
-    '<td>3</td><th scope="row"><a href="https://www.worldcubeassociation.org/persons/2026THIR01">Croatian Third</a></th>' +
+    '<td>2</td><th scope="row"><a href="https://www.worldcubeassociation.org/persons/2026THIR01">Croatian Third</a></th>' +
     ' <td class="total">50.00</td><td>50.00</td>',
   );
+  expect(filtered).toContain('<td>2</td><th scope="row"><a href="https://www.worldcubeassociation.org/persons/2026TIED01">Croatian Tied</a></th>');
   expect(filtered).toContain('<form method="get" action="/">');
   expect(filtered).toContain('<input type="hidden" name="year" value="2026">');
   expect(filtered).toContain('aria-pressed="true"><span aria-hidden="true">🇭🇷 ☑</span></button>');
