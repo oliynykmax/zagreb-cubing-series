@@ -70,9 +70,9 @@ export function page(title: string, content: string, season?: Season, currentSta
   <a class="skip" href="#content">Skip to content</a>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="/">Zagreb Cubing Series</a>
+      <span class="brand">Zagreb Cubing Series</span>
       ${season ? `<nav aria-label="Season">
-        <a href="/"${currentStage ? "" : ' aria-current="page"'}>Overview</a>
+        <a href="/"${currentStage ? "" : ' aria-current="page"'}>Standings</a>
         ${season.stages.map(stage =>
           `<a href="${stagePath(stage)}"${currentStage?.id === stage.id ? ' aria-current="page"' : ""}>${stage.label}</a>`
         ).join("")}
@@ -118,29 +118,24 @@ function pointsTable(season: Season): string {
   if (!season.standings.length) return '<p class="empty">Standings will appear once WCA results are published.</p>';
   return `<div class="table-scroll" tabindex="0" role="region" aria-label="Season standings">
     <table class="points-table">
-      <thead><tr><th scope="col">Rank</th><th scope="col">Competitor</th>${season.stages.map(stage =>
+      <thead><tr><th scope="col">Rank</th><th scope="col">Competitor</th><th scope="col">Total</th>${season.stages.map(stage =>
         `<th scope="col"><a href="${stagePath(stage)}">${stage.label}</a>${hasResults(stage) ? "" : "<small>Pending</small>"}</th>`
-      ).join("")}<th scope="col">Total</th></tr></thead>
+      ).join("")}</tr></thead>
       <tbody>${season.standings.map(row => `<tr>
-        <td>${row.rank}</td><th scope="row">${person(row.name, row.competitorId)}</th>${row.stages.map(points =>
+        <td>${row.rank}</td><th scope="row">${person(row.name, row.competitorId)}</th>
+        <td class="total">${row.total.toFixed(2)}</td>${row.stages.map(points =>
           `<td>${points === null ? '<span class="muted" aria-label="Pending">–</span>' : points.toFixed(2)}</td>`
-        ).join("")}<td class="total">${row.total.toFixed(2)}</td>
+        ).join("")}
       </tr>`).join("")}</tbody>
     </table>
   </div>`;
 }
 
 export function overview(season: Season): string {
-  return page(`${season.year} season`, `<section class="hero">
-    <div class="hero-year">${season.year} season</div>
-    <h1>Zagreb Cubing Series</h1>
-    <p>Series standings and official WCA results.</p>
-    <div class="hero-links"><a href="#standings">Season standings</a><a href="#events">Browse official results</a></div>
-  </section>
-  <section class="section" aria-labelledby="standings">
-    <div class="section-heading"><h2 id="standings">Season standings</h2><p>Series points calculated from published WCA results.</p></div>
+  return page(`${season.year} standings`, `<section aria-labelledby="standings">
+    <h1 id="standings">${season.year} standings</h1>
     <details class="formula">
-      <summary>How season points are calculated</summary>
+      <summary>How scoring works</summary>
       <p>For each event, your score is 100 × the stage's best mark ÷ your best mark across its rounds.
         We use the average in events with average or mean rounds, and the single in best-of events.
         For Multi-Blind, we divide your WCA points (solved minus missed) by the best WCA points and multiply by 100. Time does not break season ties.</p>
@@ -150,7 +145,7 @@ export function overview(season: Season): string {
     ${pointsTable(season)}
   </section>
   <section class="section" aria-labelledby="events">
-    <div class="section-heading"><h2 id="events">Official results</h2><p>Choose a discipline and stage to see its WCA rounds.</p></div>
+    <h2 id="events">Official results</h2>
     ${eventGrid(season)}
   </section>`, season);
 }
@@ -185,11 +180,11 @@ export function stageResults(season: Season, stage: Stage, requestedEvent?: stri
   if (requestedEvent && !event) return null;
   const rounds = stage.rounds.filter(round => round.event === event);
 
-  return page(event ? `${stage.label} · ${EVENTS[event]}` : stage.label, `<section class="stage-hero">
-    <div class="stage-meta"><time datetime="${stage.date}">${dateFormat.format(new Date(stage.date))} ${season.year}</time>
-      <span class="status${hasResults(stage) ? " published" : ""}">${hasResults(stage) ? "Results published" : "Results pending"}</span></div>
+  return page(event ? `${stage.label} · ${EVENTS[event]}` : stage.label, `<section>
     <h1>${stage.label}</h1>
-    <a class="source" href="${WCA}/competitions/${stage.id}/results/all">View official results on the WCA</a>
+    <div class="stage-meta"><time datetime="${stage.date}">${dateFormat.format(new Date(stage.date))} ${season.year}</time>
+      <a href="${WCA}/competitions/${stage.id}/results/all">WCA competition results</a></div>
+    ${hasResults(stage) ? "" : '<p class="empty">WCA results are pending.</p>'}
   </section>
   ${event ? `<nav class="disciplines" aria-label="Disciplines in ${stage.label}">${events.map(item =>
       `<a href="${stagePath(stage, item)}"${event === item ? ' aria-current="page"' : ""}>${EVENTS[item]}</a>`
