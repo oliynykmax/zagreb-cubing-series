@@ -56,7 +56,7 @@ export const FORMATS = {
   "3": { name: "Best of 3", attempts: 3, average: false },
   "5": { name: "Best of 5", attempts: 5, average: false },
   m: { name: "Mean of 3", attempts: 3, average: true },
-  a: { name: "Average of 5", attempts: 5, average: true },
+  a: { name: "ao5", attempts: 5, average: true },
 };
 
 export type EventId = keyof typeof EVENTS;

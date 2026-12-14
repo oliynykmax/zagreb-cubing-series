@@ -161,7 +161,7 @@ test("discovers paginated stages and serves scoped pages and bookmarked results 
   expect(pending).toContain("Stage I 2027");
   expect(pending).toContain('<time datetime="2027-01-06">6 Jan 2027</time>');
   expect(pending).toContain("Face-Turning Octahedron");
-  expect(pending).toContain("Average of 5");
+  expect(pending).toContain(">ao5</span>");
   expect(pending).toContain("The WCA has yet to publish results for this round.");
   expect((await worker.fetch(request("/stages/2026/iii/333mbf"), env)).status).toBe(404);
   expect((await worker.fetch(request("/stages/2027/ii"), env)).status).toBe(404);
