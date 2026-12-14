@@ -201,7 +201,7 @@ export function overview(series: SeriesSnapshot, selection: StandingsSelection, 
       ).join("")}</nav>
       <form method="get" action="/">
         ${scope === "all" ? "" : `<input type="hidden" name="year" value="${yearLabel(scope)}">`}
-        <button type="submit" aria-pressed="${Boolean(country)}"${country ? "" : ' name="country" value="HR"'}>Croatian only</button>
+        <button type="submit" aria-label="Croatian only" title="Croatian only" aria-pressed="${Boolean(country)}"${country ? "" : ' name="country" value="HR"'}><span aria-hidden="true">🇭🇷 ${country ? "☑" : "☐"}</span></button>
       </form>
     </div>
     ${pointsTable(stages, selection, standings)}

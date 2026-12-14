@@ -190,7 +190,8 @@ test("Croatian only filters standings without changing ranks, scores, or officia
   const byYear = await (await worker.fetch(request("/?year=2026"), env)).text();
   expect(byYear).toContain("Visiting Cuber");
   expect(byYear).toContain('<input type="hidden" name="year" value="2026">');
-  expect(byYear).toContain('aria-pressed="false" name="country" value="HR">Croatian only</button>');
+  expect(byYear).toContain('aria-label="Croatian only"');
+  expect(byYear).toContain('aria-pressed="false" name="country" value="HR"><span aria-hidden="true">🇭🇷 ☐</span></button>');
 
   const filtered = await (await worker.fetch(request("/?year=2026&country=HR"), env)).text();
   expect(filtered).toContain("Croatian Leader");
@@ -201,7 +202,7 @@ test("Croatian only filters standings without changing ranks, scores, or officia
   );
   expect(filtered).toContain('<form method="get" action="/">');
   expect(filtered).toContain('<input type="hidden" name="year" value="2026">');
-  expect(filtered).toContain('aria-pressed="true">Croatian only</button>');
+  expect(filtered).toContain('aria-pressed="true"><span aria-hidden="true">🇭🇷 ☑</span></button>');
   expect(filtered).not.toContain('name="country"');
   expect(filtered).toContain('href="/?country=HR">All time</a>');
   expect(filtered).toContain('href="/?year=2027&amp;country=HR">2027</a>');
