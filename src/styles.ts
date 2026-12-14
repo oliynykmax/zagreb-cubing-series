@@ -50,7 +50,7 @@ tbody tr:hover { background: var(--shade) }
 tbody tr:last-child > * { border-bottom: 0 }
 .table-scroll a { font-weight: 600 }
 th small { display: block; color: var(--muted); font-size: .73rem; font-weight: 550; margin-top: .08rem }
-.matrix { min-width: 440px }
+.matrix:has(thead th:nth-child(4)) { min-width: 440px }
 .matrix tr > :first-child { width: 36% }
 .matrix th:not(:first-child), .matrix td { text-align: center }
 .matrix .pending { color: var(--muted) }
