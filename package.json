@@ -1,0 +1,14 @@
+{
+  "name": "zagreb-cubing-series",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "wrangler": "4.167.0"
+  }
+}

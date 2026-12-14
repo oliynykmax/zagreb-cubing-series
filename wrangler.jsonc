@@ -1,0 +1,11 @@
+{
+  "name": "zagreb-cubing-series",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "zagreb.oliinyk.dev", "custom_domain": true }],
+  "triggers": { "crons": ["15 * * * *"] },
+  "kv_namespaces": [{ "binding": "RESULTS", "id": "355937c4bb6244baa1a2ddcc9f1b78dd" }],
+  "observability": { "enabled": true }
+}
