@@ -134,6 +134,8 @@ test("discovers paginated stages and serves scoped pages and bookmarked results 
   const for2027 = await (await worker.fetch(request("/?year=2027"), env)).text();
   expect(for2027).toContain("2027 standings");
   expect(for2027).toContain("Standings will appear once WCA results are published.");
+  const pendingCroatian = await (await worker.fetch(request("/?year=2027&country=HR"), env)).text();
+  expect(pendingCroatian).toContain("Standings will appear once WCA results are published.");
   expect(for2027).toContain('href="/stages/2027/i/fto"');
   expect(for2027).not.toContain("/stages/2026");
   expect((await worker.fetch(request("/?year=2028"), env)).status).toBe(404);
@@ -166,6 +168,59 @@ test("discovers paginated stages and serves scoped pages and bookmarked results 
   expect((await worker.fetch(request("/stages/2026/iii/333mbf"), env)).status).toBe(404);
   expect((await worker.fetch(request("/stages/2027/ii"), env)).status).toBe(404);
   expect(calls).toHaveLength(6);
+});
+
+test("Croatian only filters standings without changing ranks, scores, or official results", async () => {
+  const env = memoryKv();
+  const croatianLeader = { ...result, name: "Croatian Leader", average: 3000 };
+  const visitor = {
+    ...result, id: 2, wca_id: "2026VISI01", pos: 2, name: "Visiting Cuber", country_iso2: "SI", average: 4000,
+  };
+  const croatianThird = {
+    ...result, id: 3, wca_id: "2026THIR01", pos: 3, name: "Croatian Third", average: 6000,
+  };
+  mockWca([
+    [{ ...round, results: [croatianLeader, visitor, croatianThird] }],
+    [],
+    [],
+    [{ ...round, results: [{ ...visitor, pos: 1 }] }],
+  ]);
+  await refreshSnapshot(env);
+
+  const byYear = await (await worker.fetch(request("/?year=2026"), env)).text();
+  expect(byYear).toContain("Visiting Cuber");
+  expect(byYear).toContain('<input type="hidden" name="year" value="2026">');
+  expect(byYear).toContain('aria-pressed="false" name="country" value="HR">Croatian only</button>');
+
+  const filtered = await (await worker.fetch(request("/?year=2026&country=HR"), env)).text();
+  expect(filtered).toContain("Croatian Leader");
+  expect(filtered).not.toContain("Visiting Cuber");
+  expect(filtered.replace(/\s+/g, " ")).toContain(
+    '<td>3</td><th scope="row"><a href="https://www.worldcubeassociation.org/persons/2026THIR01">Croatian Third</a></th>' +
+    ' <td class="total">50.00</td><td>50.00</td>',
+  );
+  expect(filtered).toContain('<form method="get" action="/">');
+  expect(filtered).toContain('<input type="hidden" name="year" value="2026">');
+  expect(filtered).toContain('aria-pressed="true">Croatian only</button>');
+  expect(filtered).not.toContain('name="country"');
+  expect(filtered).toContain('href="/?country=HR">All time</a>');
+  expect(filtered).toContain('href="/?year=2027&amp;country=HR">2027</a>');
+
+  const allTime = await (await worker.fetch(request("/?country=HR"), env)).text();
+  expect(allTime).toContain("Croatian Third");
+  expect(allTime).not.toContain("Visiting Cuber");
+  expect(allTime).not.toContain('name="year"');
+  expect(allTime).toContain('href="/?year=2026&amp;country=HR">2026</a>');
+
+  const noCroatian = await (await worker.fetch(request("/?year=2027&country=HR"), env)).text();
+  expect(noCroatian).toContain("No Croatian competitors in these standings.");
+  expect(noCroatian).not.toContain("Visiting Cuber");
+
+  const stagePath = "/stages/2026/i/555";
+  const official = await (await worker.fetch(request(stagePath), env)).text();
+  expect(official).toContain("Visiting Cuber");
+  expect(await (await worker.fetch(request(`${stagePath}?country=HR`), env)).text()).toBe(official);
+  expect(env.writes()).toBe(1);
 });
 
 test("all-time standings give each published stage equal weight and year standings use that year's stages", async () => {

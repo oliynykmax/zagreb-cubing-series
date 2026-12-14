@@ -58,8 +58,9 @@ export default {
     }
     if (!route) {
       const scope = years.length === 0 ? "all" : Number(years[0]);
+      const country = url.searchParams.get("country") === "HR" ? "HR" : undefined;
       const standings = series.standingsByYear[scope];
-      return standings ? html(overview(series, scope, standings)) : notFound();
+      return standings ? html(overview(series, { scope, country }, standings)) : notFound();
     }
 
     const [, routeYear, slug, event] = route;

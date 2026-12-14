@@ -59,9 +59,13 @@ th small { display: block; color: var(--muted); font-size: .73rem; font-weight: 
 .points-table tr > :first-child, .points-table tr > :nth-child(n+3),
 .results-table tr > :first-child, .results-table tr > :nth-child(n+3) { text-align: right }
 .points-table .total { font-weight: 700 }
-.year-filter { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .85rem; font-size: .88rem }
-.year-filter a { padding: .3rem .6rem; border: 1px solid var(--line); border-radius: .25rem }
+.standings-filters, .year-filter { display: flex; flex-wrap: wrap; gap: .35rem }
+.standings-filters { margin-bottom: .85rem; font-size: .88rem }
+.year-filter a, .standings-filters button { padding: .3rem .6rem; border: 1px solid var(--line); border-radius: .25rem }
 .year-filter [aria-current] { color: var(--ink); background: var(--shade); font-weight: 700; text-decoration: none }
+.standings-filters button { font: inherit; color: var(--blue); background: var(--surface); cursor: pointer }
+.standings-filters button:hover { text-decoration: underline }
+.standings-filters button[aria-pressed="true"] { color: var(--surface); background: var(--blue); border-color: var(--blue) }
 .about { max-width: 66ch }
 .about p + p { margin-top: 1rem }
 .stage-meta { display: flex; flex-wrap: wrap; gap: .3rem 1rem; color: var(--muted); font-size: .88rem }
