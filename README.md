@@ -30,4 +30,17 @@ The production Worker checks WCA at 15 minutes past each hour UTC using a Cloudf
 
 To migrate an existing deployment, import `fetchSeries(previous?)` from `src/results.ts`, pass the parsed `season:2026` snapshot if available, and write the returned JSON to `series:v2` before deploying. The existing Durable Object still uses the name `season:2026` so its scheduled alarm continues.
 
-Run `bun run deploy` with Wrangler authenticated to the account that owns the `zagreb.oliinyk.dev` route and the KV namespace in `wrangler.jsonc`. Open `/status` on the first deployment to initialize the alarm and see when the next refresh will run.
+## Production deployment
+
+GitHub Actions runs `bun run check` and `bun test` with Bun 1.4.5 on pull requests and pushes to `main`. After the checks pass on a push to `main`, the workflow deploys to Cloudflare. You can also run the workflow manually on `main`.
+
+In GitHub's `production` environment, set the `CLOUDFLARE_ACCOUNT_ID` variable and the `CLOUDFLARE_API_TOKEN` secret. Only the deploy step receives these values.
+
+Export both values locally, then preview and deploy the stack.
+
+```sh
+CI=true bun run alchemy plan --adopt --stage prod --no-input
+CI=true bun run deploy
+```
+
+Alchemy adopts the existing `zagreb-cubing-series` Worker on `zagreb.oliinyk.dev`. Keep the `REFRESH` binding and `SeasonRefresh` class names to preserve the existing SQLite Durable Object and alarm. `RESULTS` binds the existing KV namespace by ID. Alchemy stores local state in the ignored `.alchemy/` directory. Each GitHub runner starts with fresh state and uses `--adopt` to reconcile the production Worker.
