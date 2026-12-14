@@ -11,9 +11,17 @@ type Env = SnapshotEnv & {
   };
 };
 
+const CUBE_FAVICON = Uint8Array.from(atob(
+  "AAABAAEAICAAAAEAIAAYAQAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAAgAAAAIAgDAAAARKSKxgAAABJQTFRFAA" +
+  "AAFyM4FyM5Jz9ho7rUXnSPiyw7yQAAAAF0Uk5TAEDm2GYAAAC0SURBVDjLrZPBAoAgCEMT3P//cjpIscgueejg" +
+  "HswZHsffq5S9LG2Vnay16hticl8pwuYwAE8jr1Yi/C5dZDSHtoVhJBPw7gGgzwDUkGlBOQCt9H5IUY2A72Lo3W" +
+  "sFKncEV3kGuJGpKcD2qgnACLyLAMQUrRAL0IOvFvDbvM4vyRlo5EoeE/Ri87cUiCkjgJqkmECfBjyAZWgK92PM" +
+  "bKZoNGKmU9mM7Ddv5lo+X8ZOtsi/v+YTTd0GV2RZeo8AAAAASUVORK5CYII=",
+), byte => byte.charCodeAt(0));
+
 const RESPONSE_HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
 };
@@ -27,6 +35,15 @@ export default {
     const html = (body: string, status = 200) =>
       new Response(request.method === "HEAD" ? null : body, { status, headers: RESPONSE_HEADERS });
     const path = new URL(request.url).pathname.replace(/\/$/, "");
+    if (path === "/favicon.ico") {
+      return new Response(request.method === "HEAD" ? null : CUBE_FAVICON, {
+        headers: {
+          "Content-Type": "image/x-icon",
+          "Cache-Control": "public, max-age=86400",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
     if (path === "/status") {
       const response = await env.REFRESH.get(env.REFRESH.idFromName(SEASON_KEY)).fetch("https://refresh.internal/");
       return request.method === "HEAD" ? new Response(null, response) : response;
