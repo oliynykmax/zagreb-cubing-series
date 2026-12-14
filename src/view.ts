@@ -88,12 +88,13 @@ export function page(title: string, content: string, series?: SeriesSnapshot, sc
   <header class="site-header">
     <div class="wrap header-inner">
       <span class="brand">Zagreb Cubing Series</span>
-      ${series ? `<nav aria-label="Series">
-        <a href="${standingsPath(scope)}"${currentStage ? "" : ' aria-current="page"'}>Standings</a>
-        ${scopedStages(series, scope).map(stage =>
+      <nav aria-label="Series">
+        <a href="${standingsPath(scope)}"${series && !currentStage ? ' aria-current="page"' : ""}>Standings</a>
+        ${series ? scopedStages(series, scope).map(stage =>
           `<a href="${stagePath(stage)}"${currentStage?.id === stage.id ? ' aria-current="page"' : ""}>${stageLabel(stage, scope)}</a>`
-        ).join("")}
-      </nav>` : ""}
+        ).join("") : ""}
+        <a href="/about">About</a>
+      </nav>
     </div>
   </header>
   <main class="wrap" id="content">${content}</main>
@@ -103,6 +104,19 @@ export function page(title: string, content: string, series?: SeriesSnapshot, sc
   </footer>
 </body>
 </html>`;
+}
+
+export function about(): string {
+  return page("About", `<article class="about">
+    <h1>About</h1>
+    <h2>How scoring works</h2>
+    <p>For each event, your score is 100 × the stage's best mark ÷ your best mark across its rounds.
+      We use the average in events with average or mean rounds, and the single in best-of events.</p>
+    <p>For Multi-Blind, we divide your WCA points (solved minus missed) by the best WCA points and multiply by 100.
+      Time does not break standings ties.</p>
+    <p>A missed event, DNF or DNS earns zero. Events with a valid benchmark count equally toward the stage.
+      The total averages the scored stages, out of 100. Competitors with the same total at two decimal places share the rank.</p>
+  </article>`);
 }
 
 function disciplines(stages: Stage[]): EventId[] {
@@ -157,14 +171,6 @@ export function overview(series: SeriesSnapshot, scope: Scope, standings: Standi
     <nav class="year-filter" aria-label="Standings by year">${scopes.map(option =>
       `<a href="${standingsPath(option)}"${option === scope ? ' aria-current="page"' : ""}>${option === "all" ? "All time" : yearLabel(option)}</a>`
     ).join("")}</nav>
-    <details class="formula">
-      <summary>How scoring works</summary>
-      <p>For each event, your score is 100 × the stage's best mark ÷ your best mark across its rounds.
-        We use the average in events with average or mean rounds, and the single in best-of events.
-        For Multi-Blind, we divide your WCA points (solved minus missed) by the best WCA points and multiply by 100. Time does not break standings ties.</p>
-      <p>A missed event, DNF or DNS earns zero. Events with a valid benchmark count equally toward the stage.
-        The total averages the scored stages, out of 100. Competitors with the same total at two decimal places share the rank.</p>
-    </details>
     ${pointsTable(stages, scope, standings)}
   </section>
   <section class="section" aria-labelledby="events">

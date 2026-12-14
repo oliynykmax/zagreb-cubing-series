@@ -1,6 +1,6 @@
 import { SERIES_KEY } from "./results";
 import { REFRESH_OBJECT_NAME, type SnapshotEnv } from "./refresh";
-import { overview, page, stageResults } from "./view";
+import { about, overview, page, stageResults } from "./view";
 
 export { SeasonRefresh } from "./refresh";
 
@@ -38,6 +38,7 @@ export default {
       new Response(request.method === "HEAD" ? null : body, { status, headers: RESPONSE_HEADERS });
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/$/, "");
+    if (path === "/about") return html(about());
     if (path === "/favicon.ico") {
       return new Response(request.method === "HEAD" ? null : CUBE_FAVICON, {
         headers: {

@@ -62,9 +62,8 @@ th small { display: block; color: var(--muted); font-size: .73rem; font-weight: 
 .year-filter { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .85rem; font-size: .88rem }
 .year-filter a { padding: .3rem .6rem; border: 1px solid var(--line); border-radius: .25rem }
 .year-filter [aria-current] { color: var(--ink); background: var(--shade); font-weight: 700; text-decoration: none }
-.formula { margin-bottom: 1rem }
-.formula summary { width: fit-content; color: var(--blue); cursor: pointer; font-size: .88rem }
-.formula p { max-width: 72ch; margin-top: .65rem; font-size: .88rem }
+.about { max-width: 66ch }
+.about p + p { margin-top: 1rem }
 .stage-meta { display: flex; flex-wrap: wrap; gap: .3rem 1rem; color: var(--muted); font-size: .88rem }
 .disciplines { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin-top: 1.25rem; border-bottom: 1px solid var(--line) }
 .disciplines a {
