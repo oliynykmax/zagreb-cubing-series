@@ -19,9 +19,9 @@ The formula is specific to this series. The official round results come from the
 bun install --frozen-lockfile
 bun run check
 bun test
-bun run dev --test-scheduled
+bun run dev
 ```
 
-With the local Worker running, send a request to `/__scheduled?cron=15+*+*+*+*` to pull the official WCA results into local KV. Then open `/` to view the leaderboard.
+With the local Worker running, open `/status` to start the refresh alarm. The first refresh populates local KV within a few seconds. Then open `/` to view the leaderboard.
 
-The production Worker checks WCA at 15 minutes past each hour UTC. It stores one complete season snapshot in KV and keeps the previous snapshot when a refresh fails. Run `bun run deploy` with Wrangler authenticated to the account that owns the `zagreb.oliinyk.dev` route and the KV namespace in `wrangler.jsonc`.
+The production Worker checks WCA at 15 minutes past each hour UTC using a Cloudflare Durable Object alarm. It stores one complete season snapshot in KV and keeps the previous snapshot when a refresh fails. Run `bun run deploy` with Wrangler authenticated to the account that owns the `zagreb.oliinyk.dev` route and the KV namespace in `wrangler.jsonc`. Open `/status` on the first deployment to initialize the alarm and see when the next refresh will run.

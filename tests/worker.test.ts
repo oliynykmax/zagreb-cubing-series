@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import worker from "../src/index";
-import { SEASON_KEY } from "../src/results";
-import { STAGES, type Season } from "../src/results";
+import { SEASON_KEY, STAGES, type Season } from "../src/results";
+import { refreshSnapshot, SeasonRefresh } from "../src/refresh";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -44,6 +44,10 @@ function memoryKv() {
   let snapshot: Season | null = null;
   let writes = 0;
   return {
+    REFRESH: {
+      idFromName() { throw new Error("Ordinary page requests should not initialize a refresh"); },
+      get() { throw new Error("Ordinary page requests should not contact the scheduler"); },
+    },
     RESULTS: {
       async get(key: string, type: "json") {
         expect([key, type]).toEqual([SEASON_KEY, "json"]);
@@ -78,7 +82,7 @@ const request = (path: string) => new Request(`https://zagreb.oliinyk.dev${path}
 test("refreshes all stages and renders official results and season points using only KV", async () => {
   const env = memoryKv();
   const calls = mockWca([[round, mbld, fmc], [round], [{ ...round, results: [] }]]);
-  await worker.scheduled({}, env);
+  await refreshSnapshot(env);
   expect(calls).toEqual(STAGES.map(stage => stage.id));
   expect(env.writes()).toBe(1);
 
@@ -114,20 +118,42 @@ test("refreshes all stages and renders official results and season points using 
 test("retains published rows on empty refresh and avoids writing on upstream failure", async () => {
   const env = memoryKv();
   mockWca([[round], [round], [{ ...round, results: [] }]]);
-  await worker.scheduled({}, env);
+  await refreshSnapshot(env);
   const original = env.snapshot();
 
   const revised = { ...round, results: [{ ...result, best: 6030 }] };
   mockWca([[], [revised], [{ ...round, results: [] }]]);
-  await worker.scheduled({}, env);
+  await refreshSnapshot(env);
   const refreshed = env.snapshot();
   expect(refreshed?.stages[0]).toEqual(original?.stages[0]);
   expect(refreshed?.stages[1].rounds[0].results[0].best).toBe(6030);
 
   mockWca([[revised], [{ ...round, results: [{ ...result, best: "bad" }] }], []]);
-  await expect(worker.scheduled({}, env)).rejects.toThrow("ZagrebCubingSeriesII2026");
+  await expect(refreshSnapshot(env)).rejects.toThrow("ZagrebCubingSeriesII2026");
   mockWca([[revised], new Response(null, { status: 503 }), []]);
-  await expect(worker.scheduled({}, env)).rejects.toThrow("ZagrebCubingSeriesII2026");
+  await expect(refreshSnapshot(env)).rejects.toThrow("ZagrebCubingSeriesII2026");
   expect(env.writes()).toBe(2);
   expect(env.snapshot()).toBe(refreshed);
+});
+
+test("starts one alarm and schedules the following refresh at minute 15", async () => {
+  let timestamp: number | null = null;
+  const env = memoryKv();
+  const refresh = new SeasonRefresh({
+    storage: {
+      async getAlarm() { return timestamp; },
+      async setAlarm(next) { timestamp = next; },
+    },
+    blockConcurrencyWhile: async (callback) => callback(),
+  }, env);
+
+  const first = await (await refresh.fetch()).json();
+  expect(new Date(first.nextRefreshAt).getTime()).toBeGreaterThan(Date.now());
+  expect(await (await refresh.fetch()).json()).toEqual(first);
+  expect(env.writes()).toBe(0);
+
+  mockWca([[round], [round], []]);
+  await refresh.alarm();
+  expect(new Date(timestamp!).getUTCMinutes()).toBe(15);
+  expect(env.writes()).toBe(1);
 });

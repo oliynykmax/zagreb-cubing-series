@@ -1,10 +1,13 @@
-import { fetchSeason, SEASON_KEY, type Season } from "./results";
+import { SEASON_KEY } from "./results";
+import type { SnapshotEnv } from "./refresh";
 import { overview, page, stageResults } from "./view";
 
-type Env = {
-  RESULTS: {
-    get(key: string, type: "json"): Promise<Season | null>;
-    put(key: string, value: string): Promise<void>;
+export { SeasonRefresh } from "./refresh";
+
+type Env = SnapshotEnv & {
+  REFRESH: {
+    idFromName(name: string): unknown;
+    get(id: unknown): { fetch(url: string): Promise<Response> };
   };
 };
 
@@ -24,6 +27,10 @@ export default {
     const html = (body: string, status = 200) =>
       new Response(request.method === "HEAD" ? null : body, { status, headers: RESPONSE_HEADERS });
     const path = new URL(request.url).pathname.replace(/\/$/, "");
+    if (path === "/status") {
+      const response = await env.REFRESH.get(env.REFRESH.idFromName(SEASON_KEY)).fetch("https://refresh.internal/");
+      return request.method === "HEAD" ? new Response(null, response) : response;
+    }
     const route = path.match(/^\/stages\/([a-z]+)(?:\/([a-z0-9]+))?$/);
     const notFound = () => html(page("Page not found", '<h1>Page not found</h1><p><a href="/">Go to the season overview</a></p>'), 404);
     if (path && !route) return notFound();
@@ -38,11 +45,5 @@ export default {
     if (!stage) return notFound();
     const results = stageResults(season, stage, route[2]);
     return results === null ? notFound() : html(results);
-  },
-
-  async scheduled(_event: unknown, env: Env): Promise<void> {
-    const previous = await env.RESULTS.get(SEASON_KEY, "json");
-    const season = await fetchSeason(previous);
-    await env.RESULTS.put(SEASON_KEY, JSON.stringify(season));
   },
 };
